@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Self-Driving Car Simulation - State Space Search</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f0f0f0;
+        }
+        
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+        
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+            margin-bottom: 10px;
+        }
+        
+        .subtitle {
+            text-align: center;
+            color: #7f8c8d;
+            margin-bottom: 30px;
+        }
+        
+        .simulation-container {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .road-container {
+            flex: 3;
+            position: relative;
+            height: 400px;
+            background: linear-gradient(to bottom, #34495e 0%, #34495e 100%);
+            border: 3px solid #2c3e50;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        
+        .road {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: 
+                linear-gradient(to right, transparent 33%, #f1c40f 33%, #f1c40f 34%, transparent 34%, transparent 66%, #f1c40f 66%, #f1c40f 67%, transparent 67%),
+                repeating-linear-gradient(to bottom, #7f8c8d 0px, #7f8c8d 10px, transparent 10px, transparent 20px);
+        }
+        
+        .lanes {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+        
+        .lane-marking {
+            position: absolute;
+            width: 100%;
+            height: 3px;
+            background-color: #ecf0f1;
+            left: 0;
+        }
+        
+        .lane-marking.lane1 {
+            top: calc(33.33% - 1.5px);
+        }
+        
+        .lane-marking.lane2 {
+            top: calc(66.66% - 1.5px);
+        }
+        
+        .car {
+            position: absolute;
+            width: 40px;
+            height: 20px;
+            background-color: #e74c3c;
+            border-radius: 5px;
+            z-index: 10;
+            transition: all 0.3s ease;
+        }
+        
+        .car::before {
+            content: '';
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background-color: #3498db;
+            border-radius: 50%;
+            top: 5px;
+            left: 5px;
+        }
+        
+        .obstacle {
+            position: absolute;
+            width: 30px;
+            height: 30px;
+            background-color: #27ae60;
+            border-radius: 50%;
+            z-index: 5;
+            border: 2px solid #2ecc71;
+        }
+        
+        .obstacle::before {
+            content: '';
+            position: absolute;
+            width: 10px;
+            height: 15px;
+            background-color: #8bc34a;
+            top: -8px;
+            left: 10px;
+            border-radius: 2px;
+        }
+        
+        .info-panel {
+            flex: 1;
+            background-color: #ecf0f1;
+            border-radius: 10px;
+            padding: 20px;
+        }
+        
+        .state-info {
+            margin-bottom: 20px;
+        }
+        
+        .state-item {
+            margin: 10px 0;
+            padding: 8px;
+            background-color: white;
+            border-radius: 5px;
+            border-left: 4px solid #3498db;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            justify-content: center;
+        }
+        
+        button {
+            padding: 10px 20px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        
+        button:hover {
+            background-color: #2980b9;
+        }
+        
+        button:disabled {
+            background-color: #bdc3c7;
+            cursor: not-allowed;
+        }
+        
+        .legend {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #fff;
+            border-radius: 5px;
+            border: 1px solid #ddd;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin: 5px 0;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            margin-right: 10px;
+            border-radius: 3px;
+        }
+        
+        .car-color { background-color: #e74c3c; }
+        .obstacle-color { background-color: #27ae60; }
+        .lane-color { background-color: #f1c40f; }
+        
+        .action-display {
+            background-color: #2ecc71;
+            color: white;
+            padding: 10px;
+            border-radius: 5px;
+            text-align: center;
+            margin: 10px 0;
+            font-weight: bold;
+        }
+        
+        .checkpoint {
+            position: absolute;
+            width: 100%;
+            height: 5px;
+            background-color: #2ecc71;
+            z-index: 2;
+        }
+        
+        .checkpoint-label {
+            position: absolute;
+            top: -25px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #27ae60;
+            font-weight: bold;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Self-Driving Car Simulation</h1>
+        <div class="subtitle">State Space Search Demonstration</div>
+        
+        <div class="controls">
+            <button id="startBtn">Start Simulation</button>
+            <button id="stopBtn" disabled>Stop Simulation</button>
+            <button id="resetBtn">Reset Simulation</button>
+        </div>
+        
+        <div class="simulation-container">
+            <div class="road-container">
+                <div class="road">
+                    <div class="lanes">
+                        <div class="lane-marking lane1"></div>
+                        <div class="lane-marking lane2"></div>
+                    </div>
+                    <div class="car" id="car"></div>
+                    <div class="checkpoint" id="checkpoint">
+                        <div class="checkpoint-label">GOAL: CHECKPOINT</div>
+                    </div>
+                    <!-- Obstacles will be added dynamically -->
+                </div>
+            </div>
+            
+            <div class="info-panel">
+                <h3>Current State</h3>
+                <div class="state-info">
+                    <div class="state-item">Speed: <span id="speedValue">30</span> km/h</div>
+                    <div class="state-item">Lane: <span id="laneValue">Center</span></div>
+                    <div class="state-item">Position: <span id="positionValue">0</span>m</div>
+                    <div class="state-item">Nearest Object: <span id="nearestObjectValue">50</span>m ahead</div>
+                    <div class="state-item">Status: <span id="statusValue">Safe</span></div>
+                </div>
+                
+                <div class="action-display" id="actionDisplay">
+                    Ready to start...
+                </div>
+                
+                <div class="legend">
+                    <h4>Legend:</h4>
+                    <div class="legend-item">
+                        <div class="legend-color car-color"></div>
+                        <span>Self-Driving Car</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color obstacle-color"></div>
+                        <span>Plant/Bush</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color lane-color"></div>
+                        <span>Lane Markings</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Simulation state
+        let simulationRunning = false;
+        let simulationInterval;
+        let state = {
+            speed: 30,
+            lane: 1, // 0: left, 1: center, 2: right
+            position: 0,
+            objects: [],
+            checkpoint: 200,
+            collision: false,
+            lastLaneChangeStep: -10, // Initialize to allow first lane change
+            stepCounter: 0,
+            LANE_CHANGE_COOLDOWN: 10
+        };
+        
+        // DOM elements
+        const carElement = document.getElementById('car');
+        const speedValue = document.getElementById('speedValue');
+        const laneValue = document.getElementById('laneValue');
+        const positionValue = document.getElementById('positionValue');
+        const nearestObjectValue = document.getElementById('nearestObjectValue');
+        const statusValue = document.getElementById('statusValue');
+        const actionDisplay = document.getElementById('actionDisplay');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const roadContainer = document.querySelector('.road');
+        const checkpointElement = document.getElementById('checkpoint');
+        
+        // Initialize simulation
+        function initSimulation() {
+            state = {
+                speed: 30,
+                lane: 1,
+                position: 0,
+                objects: [],
+                checkpoint: 200,
+                collision: false
+            };
+            
+            updateCarPosition();
+            updateStateDisplay();
+            clearObstacles();
+            generateInitialObstacles();
+        }
+        
+        // Update car position based on state
+        function updateCarPosition() {
+            // Position car in the correct lane (left, center, right)
+            const lanePositions = [33.33/2, 50, 100 - 33.33/2]; // Percentage positions
+            const laneOffset = lanePositions[state.lane];
+            
+            // Position car along the road (vertically)
+            const roadHeight = roadContainer.clientHeight;
+            const carTop = roadHeight - (state.position * roadHeight / state.checkpoint) - 40;
+            
+            carElement.style.left = `${laneOffset}%`;
+            carElement.style.top = `${carTop}px`;
+        }
+        
+        // Clear all obstacles from the road
+        function clearObstacles() {
+            const obstacles = document.querySelectorAll('.obstacle');
+            obstacles.forEach(obstacle => obstacle.remove());
+        }
+        
+        // Generate initial obstacles
+        function generateInitialObstacles() {
+            clearObstacles();
+            
+            // Generate random obstacles
+            for (let i = 0; i < 5; i++) {
+                const distance = Math.random() * 150 + 30; // Between 30-180m
+                const lane = Math.floor(Math.random() * 3); // 0, 1, or 2
+                
+                createObstacle(distance, lane);
+            }
+        }
+        
+        // Create a single obstacle
+        function createObstacle(distance, lane) {
+            const obstacle = document.createElement('div');
+            obstacle.className = 'obstacle';
+            
+            // Position in correct lane
+            const lanePositions = [33.33/2, 50, 100 - 33.33/2];
+            const laneOffset = lanePositions[lane];
+            
+            // Position along road
+            const roadHeight = roadContainer.clientHeight;
+            const obstacleTop = roadHeight - (distance * roadHeight / state.checkpoint) - 30;
+            
+            obstacle.style.left = `${laneOffset}%`;
+            obstacle.style.top = `${obstacleTop}px`;
+            
+            roadContainer.appendChild(obstacle);
+            
+            // Store obstacle info
+            state.objects.push({
+                distance: distance,
+                lane: lane,
+                element: obstacle
+            });
+        }
+        
+        // Update state display
+        function updateStateDisplay() {
+            speedValue.textContent = state.speed.toFixed(1);
+            laneValue.textContent = ['Left', 'Center', 'Right'][state.lane];
+            positionValue.textContent = state.position.toFixed(1);
+            
+            // Find nearest object ahead
+            // Find nearest object in the same lane ahead
+            const objectsAheadSameLane = state.objects.filter(obj => 
+                obj.lane === state.lane && obj.distance > state.position
+            );
+            
+            if (objectsAheadSameLane.length > 0) {
+                const nearest = Math.min(...objectsAheadSameLane.map(obj => obj.distance - state.position));
+                nearestObjectValue.textContent = nearest.toFixed(1);
+                
+                if (nearest < 10) {
+                    statusValue.textContent = 'DANGER';
+                    statusValue.style.color = '#e74c3c';
+                } else if (nearest < 25) {
+                    statusValue.textContent = 'CAUTION';
+                    statusValue.style.color = '#f39c12';
+                } else {
+                    statusValue.textContent = 'Safe';
+                    statusValue.style.color = '#27ae60';
+                }
+            } else {
+                nearestObjectValue.textContent = 'Clear';
+                statusValue.textContent = 'Safe';
+                statusValue.style.color = '#27ae60';
+            }
+        }
+        
+        // Decide next action based on state
+        function decideNextAction() {
+            // Find nearest object in the same lane ahead
+            const objectsAheadSameLane = state.objects.filter(obj => 
+                obj.lane === state.lane && obj.distance > state.position
+            );
+            
+            let nearestDistance = Infinity;
+            
+            if (objectsAheadSameLane.length > 0) {
+                nearestDistance = Math.min(...objectsAheadSameLane.map(obj => obj.distance - state.position));
+            }
+            
+            // For immediate danger, prioritize safety over lane change cooldown
+            if (nearestDistance < 10) {
+                // Immediate danger - brake and change lane if possible
+                if (state.lane > 0 && isLaneClear(state.lane - 1, state.position, 15)) {
+                    return { action: 'CHANGE_LANE_LEFT', reason: 'Avoiding immediate obstacle by changing left' };
+                } else if (state.lane < 2 && isLaneClear(state.lane + 1, state.position, 15)) {
+                    return { action: 'CHANGE_LANE_RIGHT', reason: 'Avoiding immediate obstacle by changing right' };
+                } else {
+                    return { action: 'BRAKE', reason: 'Braking for immediate obstacle' };
+                }
+            } else if (nearestDistance < 25) {
+                // Moderate threat - brake
+                return { action: 'BRAKE', reason: 'Reducing speed for approaching obstacle' };
+            } else if (state.speed < 40) {
+                // Safe conditions - accelerate
+                return { action: 'ACCELERATE', reason: 'Accelerating in safe conditions' };
+            } else {
+                // Maintain speed
+                return { action: 'MAINTAIN_SPEED', reason: 'Maintaining safe speed' };
+            }
+        }
+        
+        // Check if a lane is clear of obstacles in a certain range
+        function isLaneClear(lane, position, range) {
+            for (let obj of state.objects) {
+                if (obj.lane === lane && 
+                    obj.distance > position && 
+                    obj.distance < position + range) {
+                    return false; // Found an obstacle in the lane within the range
+                }
+            }
+            return true; // No obstacles found in the lane within the range
+        }
+        
+        // Check if a lane is blocked by obstacles in a certain range (opposite of isLaneClear)
+        function isLaneBlocked(lane, position, range) {
+            return !isLaneClear(lane, position, range);
+        }
+        
+        // Apply an action to the state
+        function applyAction(action) {
+            const previousLane = state.lane;
+            
+            switch (action) {
+                case 'ACCELERATE':
+                    state.speed = Math.min(60, state.speed + 2);
+                    break;
+                case 'BRAKE':
+                    state.speed = Math.max(5, state.speed - 5);
+                    break;
+                case 'CHANGE_LANE_LEFT':
+                    if (state.lane > 0) state.lane--;
+                    break;
+                case 'CHANGE_LANE_RIGHT':
+                    if (state.lane < 2) state.lane++;
+                    break;
+                case 'MAINTAIN_SPEED':
+                    // Do nothing
+                    break;
+            }
+            
+            // Move forward based on speed
+            state.position += state.speed * 0.05; // Adjust for visualization
+            
+            // Check for collisions - only with objects in the same lane ahead
+            state.objects.forEach(obj => {
+                if (obj.lane === state.lane && 
+                    obj.distance > state.position && 
+                    (obj.distance - state.position) < 3.0) { // Within 3 meters
+                    state.collision = true;
+                }
+            });
+            
+            // Return lane change information
+            return previousLane !== state.lane;
+        }
+        
+        // Main simulation step
+        function simulationStep() {
+            // Increment step counter
+            state.stepCounter++;
+            
+            if (state.collision || state.position >= state.checkpoint) {
+                stopSimulation();
+                if (state.collision) {
+                    actionDisplay.textContent = 'COLLISION! Simulation stopped.';
+                    actionDisplay.style.backgroundColor = '#e74c3c';
+                } else {
+                    actionDisplay.textContent = 'GOAL REACHED! Successfully navigated to checkpoint.';
+                    actionDisplay.style.backgroundColor = '#2ecc71';
+                }
+                return;
+            }
+            
+            const decision = decideNextAction();
+            const laneChanged = applyAction(decision.action);
+            
+            updateCarPosition();
+            updateStateDisplay();
+            
+            let actionText = `${decision.action} - ${decision.reason}`;
+            if (laneChanged) {
+                const laneNames = ['Left', 'Center', 'Right'];
+                // Since state.lane is now the new lane, we calculate the previous lane
+                const newLane = state.lane;
+                const prevLane = decision.action === 'CHANGE_LANE_LEFT' ? newLane + 1 : 
+                               decision.action === 'CHANGE_LANE_RIGHT' ? newLane - 1 : newLane;
+                actionText += ` (Lane changed from ${laneNames[prevLane]} to ${laneNames[newLane]})`;
+                // Record lane change
+                state.lastLaneChangeStep = state.stepCounter;
+            }
+            
+            actionDisplay.textContent = actionText;
+            actionDisplay.style.backgroundColor = decision.action === 'BRAKE' ? '#e74c3c' : 
+                                               decision.action.includes('CHANGE_LANE') ? '#f39c12' : 
+                                               decision.action === 'ACCELERATE' ? '#2ecc71' : '#3498db';
+        }
+        
+        // Start simulation
+        function startSimulation() {
+            if (simulationRunning) return;
+            
+            simulationRunning = true;
+            startBtn.disabled = true;
+            stopBtn.disabled = false;
+            
+            simulationInterval = setInterval(simulationStep, 200);
+        }
+        
+        // Stop simulation
+        function stopSimulation() {
+            simulationRunning = false;
+            clearInterval(simulationInterval);
+            startBtn.disabled = false;
+            stopBtn.disabled = true;
+        }
+        
+        // Reset simulation
+        function resetSimulation() {
+            stopSimulation();
+            initSimulation();
+            actionDisplay.textContent = 'Ready to start...';
+            actionDisplay.style.backgroundColor = '#3498db';
+        }
+        
+        // Event listeners
+        startBtn.addEventListener('click', startSimulation);
+        stopBtn.addEventListener('click', stopSimulation);
+        resetBtn.addEventListener('click', resetSimulation);
+        
+        // Initialize on load
+        window.onload = initSimulation;
+    </script>
+</body>
+</html>
